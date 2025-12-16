@@ -30,6 +30,9 @@ services:
       - via-hf-cache:/tmp/huggingface
       - "${ALERT_REVIEW_MEDIA_BASE_DIR:-/dummy}${ALERT_REVIEW_MEDIA_BASE_DIR:+:${ALERT_REVIEW_MEDIA_BASE_DIR:-}}"
       - cv-input-dir:/tmp
+      - ./start_nv_cv_event_detector.sh:/opt/nvidia/nv-cv-event-detector/start_nv_cv_event_detector.sh
+      - ./labels.txt:/opt/nvidia/nv-cv-event-detector/labels.txt
+      - ./nvdsinfer_config.yaml:/opt/nvidia/nv-cv-event-detector/nvdsinfer_config.yaml
 
     environment:
       NV_CV_EVENT_DETECTOR_API_PORT: ${NV_CV_EVENT_DETECTOR_API_PORT:-23491}

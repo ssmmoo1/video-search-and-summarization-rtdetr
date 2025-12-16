@@ -31,36 +31,41 @@ start_processes() {
         wget 'https://api.ngc.nvidia.com/v2/models/nvidia/tao/reidentificationnet/versions/deployable_v1.0/files/resnet50_market1501.etlt' -P ~/.via/ngc_model_cache/cv_models/
     fi
 
-    if [ ! -f ~/.via/ngc_model_cache/cv_models/resnet50_trafficamnet_rtdetr.onnx ]; then
-        echo "Downloading and converting TrafficAMNet (RT-DETR) model"
-        curl -L 'https://api.ngc.nvidia.com/v2/models/org/nvidia/team/tao/trafficcamnet_transformer_lite/deployable_v1.0/files?redirect=true&path=resnet50_trafficamnet_rtdetr.onnx' -o resnet50_trafficamnet_rtdetr.onnx
-        mv resnet50_trafficamnet_rtdetr.onnx ~/.via/ngc_model_cache/cv_models/resnet50_trafficamnet_rtdetr.onnx
-    fi
-
-    if [ ! -f ~/.via/ngc_model_cache/cv_models/resnet50_trafficamnet_rtdetr.onnx_b4_gpu0_fp16.engine ]; then
-        echo "Converting TrafficAMNet (RT-DETR) model to engine"
-        /usr/src/tensorrt/bin/trtexec --onnx='~/.via/ngc_model_cache/cv_models/resnet50_trafficamnet_rtdetr.onnx' --fp16 --minShapes=inputs:1x3x544x960 --optShapes=inputs:1x3x544x960 --maxShapes=inputs:4x3x544x960 --saveEngine='/tmp/resnet50_trafficamnet_rtdetr.onnx_b4_gpu0_fp16.engine'
-        mv /tmp/resnet50_trafficamnet_rtdetr.onnx_b4_gpu0_fp16.engine ~/.via/ngc_model_cache/cv_models/resnet50_trafficamnet_rtdetr.onnx_b4_gpu0_fp16.engine
-    fi
-
-    mkdir -p /tmp/via/data/models/
-    cp ~/.via/ngc_model_cache/cv_models/resnet50_trafficamnet_rtdetr.onnx /tmp/via/data/models/
-    cp ~/.via/ngc_model_cache/cv_models/resnet50_trafficamnet_rtdetr.onnx_b4_gpu0_fp16.engine /tmp/via/data/models/
-    make -C tao_post_processor
-
     cp ~/.via/ngc_model_cache/cv_models/resnet50_market1501.etlt /opt/nvidia/deepstream/deepstream/samples/models/Tracker/
 
-    if [ ! -f ~/.via/ngc_model_cache/cv_models/triton_model_repo/gdino_trt/1/model.plan ]; then
-        echo "Downloading and converting Gdino model"
-        cp /opt/nvidia/TritonGdino/download_convert_model.sh ~/.via/ngc_model_cache/cv_models/
-        cp /opt/nvidia/TritonGdino/update_model.py ~/.via/ngc_model_cache/cv_models/
-        cd ~/.via/ngc_model_cache/cv_models && bash download_convert_model.sh
-        cd -
-    fi
+    # Avoiding unnecessary RT-DETR model download and conversion if using Gdino model
+    if [ "$USE_GDINO" = false ]; then
+        echo "USE_GDINO is false, setting up RT-DETR model"
+        
+        if [ ! -f ~/.via/ngc_model_cache/cv_models/dino_fan_small_astro_delta.onnx ]; then
+            echo "Downloading and converting People Net Transformer model"
+            curl -L 'https://api.ngc.nvidia.com/v2/models/org/nvidia/team/tao/peoplenet_transformer_v2/deployable_v1.0/files?redirect=true&path=dino_fan_small_astro_delta.onnx' -o 'dino_fan_small_astro_delta.onnx'
+            mv dino_fan_small_astro_delta.onnx ~/.via/ngc_model_cache/cv_models/dino_fan_small_astro_delta.onnx
+        fi
 
-    cp -r ~/.via/ngc_model_cache/cv_models/triton_model_repo/gdino_trt/* /opt/nvidia/TritonGdino/triton_model_repo/gdino_trt/
-    
-    if [ "$USE_GDINO" = true ]; then
+        if [ ! -f ~/.via/ngc_model_cache/cv_models/dino_fan_small_astro_delta.onnx_fp16.engine ]; then
+            echo "Converting People Net Transformer model to engine"
+            /usr/src/tensorrt/bin/trtexec --onnx='~/.via/ngc_model_cache/cv_models/dino_fan_small_astro_delta.onnx' --fp16 --minShapes=inputs:1x3x544x960 --optShapes=inputs:1x3x544x960 --maxShapes=inputs:4x3x544x960 --saveEngine='/tmp/dino_fan_small_astro_delta.onnx_fp16.engine'
+            mv /tmp/dino_fan_small_astro_delta.onnx_fp16.engine ~/.via/ngc_model_cache/cv_models/dino_fan_small_astro_delta.onnx_fp16.engine
+        fi
+
+        mkdir -p /tmp/via/data/models/
+        cp ~/.via/ngc_model_cache/cv_models/dino_fan_small_astro_delta.onnx /tmp/via/data/models/
+        cp ~/.via/ngc_model_cache/cv_models/dino_fan_small_astro_delta.onnx_fp16.engine /tmp/via/data/models/
+        make -C tao_post_processor
+    else
+        echo "USE_GDINO is true or not set, setting up Gdino model"
+        
+        if [ ! -f ~/.via/ngc_model_cache/cv_models/triton_model_repo/gdino_trt/1/model.plan ]; then
+            echo "Downloading and converting Gdino model"
+            cp /opt/nvidia/TritonGdino/download_convert_model.sh ~/.via/ngc_model_cache/cv_models/
+            cp /opt/nvidia/TritonGdino/update_model.py ~/.via/ngc_model_cache/cv_models/
+            cd ~/.via/ngc_model_cache/cv_models && bash download_convert_model.sh
+            cd -
+        fi
+
+        cp -r ~/.via/ngc_model_cache/cv_models/triton_model_repo/gdino_trt/* /opt/nvidia/TritonGdino/triton_model_repo/gdino_trt/
+        
         echo "Starting Triton server for Gdino"
         tritonserver --model-repository=/opt/nvidia/TritonGdino/triton_model_repo &
         nohup tritonserver --model-repository=/opt/nvidia/TritonGdino/triton_model_repo --strict-model-config=false --grpc-infer-allocation-pool-size=16 --exit-on-error=true --http-port 8001 >triton.log 2>&1 &

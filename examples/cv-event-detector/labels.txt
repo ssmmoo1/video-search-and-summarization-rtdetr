@@ -1,5 +1,3 @@
-background
-bicycle
-car
 person
-road_sign
+bag 
+face
